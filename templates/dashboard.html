@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Helmet & Motorcycle Detection Dashboard</title>
+    <style>
+        body { 
+            background: #231d19; 
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
+        .header {
+            background: #222;
+            color: #ffffff;
+            text-align: center;
+            padding: 20px;
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+        .container {
+            margin: 10px auto;
+            background: #fff;
+            padding: 10px;
+            width: 95vw;
+            height: 80vh;
+            display: flex;
+            flex-direction: row;
+            box-shadow: 0 0 10px #888;
+        }
+        .cam-panel {
+          width: 75%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: relative;
+        }
+        .cam-box {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: absolute;
+          top: 0;
+        }
+        .cam-box img {
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+        }
+        .side-panel {
+          width: 25%;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          margin-left: 10px;
+          overflow-y: auto;
+        }
+        .panel-title {
+            background: #6d84e9;
+            border-radius: 10px;
+            padding: 5px 20px;
+            margin: 10px 0;
+            font-weight: bold;
+            text-align: center;
+        }
+        .box {
+            background: #323523;
+            border-radius: 20px;
+            padding: 15px;
+            height: 45%;
+            margin-bottom: 15px;
+            overflow-y: auto;
+        }
+        #violations, #savedVideos {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        #violations li, #savedVideos li {
+            margin-bottom: 8px;
+            padding: 8px 12px;
+            background: #fff;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            color: #333;
+            font-size: 0.95em;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+        #violations li {
+            background: #ffe6e6;
+            border-left: 4px solid #ff3333;
+        }
+        .video-card {
+          position: relative;
+          margin-bottom: 10px;
+        }
+        .video-card video {
+          width: 100%;
+          border-radius: 10px;
+        }
+        .dropdown {
+          position: absolute;
+          top: 5px;
+          right: 5px;
+        }
+        .dropbtn {
+          background: transparent;
+          border: none;
+          font-size: 1.2em;
+          cursor: pointer;
+          padding: 2px 5px;
+        }
+        .dropdown-content {
+          display: none;
+          position: absolute;
+          right: 0;
+          background: #f9f9f9;
+          min-width: 80px;
+          box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+          z-index: 1;
+        }
+        .dropdown-content a {
+          padding: 5px 10px;
+          display: block;
+          color: #000;
+          text-decoration: none;
+          font-size: 0.9em;
+        }
+        .dropdown-content a:hover {
+          background: #eee;
+        }
+        .dropdown:hover .dropdown-content {
+          display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">HELMET COMPLIANCE DETECTION USING COMPUTER VISION FOR SAFER ROADS</div>
+
+    <div class="container">
+        <div class="cam-panel">
+            <div class="cam-box">
+                <img src="{{ url_for('video_feed') }}" style="border-radius:15px; border:1px solid #222;" />
+            </div>
+        </div>
+
+        <div class="side-panel">
+            <div class="panel-title">Violations Log</div>
+            <div class="box">
+                <ul id="violations"></ul>
+            </div>
+            <div class="panel-title">Saved Violations</div>
+            <div class="box">
+                <ul id="savedVideos"></ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer" style="background:#222; color:#fff; text-align:center; padding:15px; font-weight:bold;">
+        TEAM GEMINI
+    </div>
+
+    <script>
+        async function fetchViolations() {
+            try {
+                const res = await fetch("/logs");
+                const data = await res.json();
+                const vList = document.getElementById("violations");
+
+                vList.innerHTML = "";
+                if (data.length === 0) {
+                    vList.innerHTML = "<li>No violations detected yet.</li>";
+                } else {
+                    data.forEach(violation => {
+                        const li = document.createElement("li");
+                        li.textContent = violation;
+                        vList.appendChild(li);
+                    });
+                }
+            } catch (err) {
+                console.error("Error fetching logs:", err);
+            }
+        }
+
+        async function fetchSavedVideos() {
+            try {
+                const res = await fetch("/saved_videos");
+                const files = await res.json();
+                const vList = document.getElementById("savedVideos");
+
+                const currentFiles = Array.from(vList.querySelectorAll("li")).map(li => li.getAttribute("data-file"));
+
+                // Add new videos only
+                files.forEach(file => {
+                    if (!vList.querySelector(`[data-file='${file}']`)) {
+                        const li = document.createElement("li");
+                        li.setAttribute("data-file", file);
+                        li.innerHTML = `
+                            <div class="video-card">
+                              <video src="/violations/${file}" controls></video>
+                              <div class="dropdown">
+                                <button class="dropbtn">⋮</button>
+                                <div class="dropdown-content">
+                                  <a href="#" onclick="deleteViolation('${file}')">Delete</a>
+                                </div>
+                              </div>
+                            </div>
+                            <div style="font-size:0.9em; margin-top:5px; color:#333;">${file}</div>
+                        `;
+                        vList.insertBefore(li, vList.firstChild);
+                    }
+                });
+
+                // Remove videos not in server list anymore
+                currentFiles.forEach(f => {
+                    if (!files.includes(f)) {
+                        const item = vList.querySelector(`[data-file='${f}']`);
+                        if (item) item.remove();
+                    }
+                });
+
+                if (vList.children.length === 0) {
+                    vList.innerHTML = "<li>No saved violation videos yet.</li>";
+                }
+
+            } catch (err) {
+                console.error("Error fetching videos:", err);
+            }
+        }
+
+        function deleteViolation(filename) {
+            if (!confirm("Are you sure you want to delete this video?")) return;
+            fetch('/delete_violation/' + filename, {method: 'POST'})
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        const item = document.querySelector(`[data-file='${filename}']`);
+                        if (item) item.remove();
+                        if (document.getElementById("savedVideos").children.length === 0) {
+                            document.getElementById("savedVideos").innerHTML = "<li>No saved violation videos yet.</li>";
+                        }
+                        fetchViolations();
+                    } else {
+                        alert("Error: " + data.message);
+                    }
+                })
+                .catch(err => console.error("Delete error:", err));
+        }
+
+        setInterval(fetchViolations, 2000);
+        setInterval(fetchSavedVideos, 5000);
+
+        fetchViolations();
+        fetchSavedVideos();
+    </script>
+</body>
+</html>
